@@ -1,0 +1,45 @@
+name: Build DLLs
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout forked Soup (AULA Hero 68 HE)
+        uses: actions/checkout@v4
+        with:
+          repository: isaac-btw/Soup
+          ref: aula-hero-68-he
+          path: Soup
+
+      - name: Ensure LLVM is up-to-date
+        run: choco upgrade llvm -y
+
+      - name: Build Soup static library
+        shell: pwsh
+        run: |
+          cd Soup
+          php build_lib.php
+
+      - name: Build abiv0.dll and abiv1.dll
+        shell: pwsh
+        run: |
+          mkdir -Force universal-analog-plugin | Out-Null
+          clang -std=c++20 -fno-rtti -O3 -ffunction-sections -fdata-sections -D_CRT_SECURE_NO_WARNINGS -DSOUP_STANDALONE -ISoup -fuse-ld=lld -shared main.cpp Soup/soup.lib -DABI_VERSION_TARGET=0 -o universal-analog-plugin/abiv0.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang -std=c++20 -fno-rtti -O3 -ffunction-sections -fdata-sections -D_CRT_SECURE_NO_WARNINGS -DSOUP_STANDALONE -ISoup -fuse-ld=lld -shared main.cpp Soup/soup.lib -DABI_VERSION_TARGET=1 -o universal-analog-plugin/abiv1.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem universal-analog-plugin
+
+      - name: Upload DLLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-analog-plugin
+          path: |
+            universal-analog-plugin/abiv0.dll
+            universal-analog-plugin/abiv1.dll
